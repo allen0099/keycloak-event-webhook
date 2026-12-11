@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # lets a maintainer run CI on the release PR, which GITHUB_TOKEN-created PRs do not trigger
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: mvn -B verify
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: mvn -B -DskipTests package
+      # Host networking: Keycloak posts to the receiver that src/it/e2e.py runs on the host.
+      - name: Start Keycloak with the jar
+        run: |
+          version=$(mvn -B -q help:evaluate -Dexpression=keycloak.version -DforceStdout)
+          echo "Keycloak $version"
+          secret="whsec_$(head -c 32 /dev/urandom | base64)"
+          echo "WEBHOOK_SECRET=$secret" >> "$GITHUB_ENV"
+          mkdir providers && cp target/keycloak-event-webhook-*.jar providers/
+          docker run -d --name keycloak --network host \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+            -v "$PWD/providers:/opt/keycloak/providers:ro" \
+            "quay.io/keycloak/keycloak:$version" start-dev \
+            --spi-events-listener--webhook--url=http://127.0.0.1:8090/hook \
+            --spi-events-listener--webhook--secret="$secret" \
+            --spi-events-listener--webhook--include-events=LOGIN,LOGIN_ERROR,USER_DISABLED_BY_TEMPORARY_LOCKOUT \
+            --spi-events-listener--webhook--include-admin-events=true \
+            --spi-events-listener--webhook--include-representation=true
+          for _ in $(seq 90); do
+            curl -sf -o /dev/null http://127.0.0.1:8080/realms/master && exit 0
+            sleep 2
+          done
+          exit 1
+      - name: End-to-end test
+        run: |
+          python3 src/it/e2e.py --base-url http://127.0.0.1:8080 --admin-user admin --admin-password admin \
+            --secret "$WEBHOOK_SECRET"
+      - name: Keycloak log
+        if: always()
+        run: docker logs keycloak

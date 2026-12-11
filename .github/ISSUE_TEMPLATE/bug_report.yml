@@ -1,0 +1,41 @@
+name: Bug report
+description: Something does not work as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems go to [private vulnerability reporting](https://github.com/allen0099/keycloak-event-webhook/security/advisories/new), not here.
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: keycloak-version
+    attributes:
+      label: Keycloak version
+      placeholder: "26.8.2"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Steps to reproduce, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: The `spi-events-listener--webhook--*` options you set. Leave out the secret and any credentials in the URL.
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and server info
+      description: Keycloak log lines mentioning the webhook, and the counters shown under Server info → Providers → eventsListener → webhook.
+      render: text
