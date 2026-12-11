@@ -4,7 +4,7 @@
 
   <groupId>io.github.allen0099</groupId>
   <artifactId>keycloak-event-webhook</artifactId>
-  <version>0.0.0</version>
+  <version>0.1.0</version>
   <packaging>jar</packaging>
 
   <name>keycloak-event-webhook</name>
